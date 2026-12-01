@@ -1,0 +1,6 @@
+[telegram]
+bot_token = INSERT_YOUR_TELEGRAM_BOT_TOKEN
+
+[system]
+data_dir = /app/data
+log_level = INFO
