@@ -224,7 +224,7 @@ So sehen die Teilnehmer die Spielerfassung und die Abschlussnachrichten.
 
 ```text
 /serie [Serienname] <Spieler-Erwähnung1> <Spieler-Erwähnung2> <MaxSpiele> <TT.MM.JJJJ>
-/spiel <Spieler-Erwähnung1> <Spieler-Erwähnung2> <Punkte1> [Punkte2]
+/spiel <Spieler-Erwähnung1> <Spieler-Erwähnung2> <Punkte1> [Punkte2] [Beschreibung]
 /stand <Spieler-Erwähnung1> <Spieler-Erwähnung2>
 /stand <Serienname>
 /history <Spieler-Erwähnung1> <Spieler-Erwähnung2>
@@ -237,6 +237,19 @@ So sehen die Teilnehmer die Spielerfassung und die Abschlussnachrichten.
 ausschließlich `1:0`, `0:1`, `2:0` und `0:2`. Ein Spiel zählt nur im Status
 `VALID`. Die Markierung `INVALID` erhält das Spiel in der Historie, nimmt es
 aber aus Punktestand und Spielanzahl heraus.
+
+Nach den Punkten kann optional eine kurze Beschreibung mit beliebigem Text
+angegeben werden. Der Text darf mehrere Wörter umfassen und wird gespeichert
+und in der Spielhistorie angezeigt:
+
+```text
+/spiel @Christian @Marc 2 0 Spannendes Spiel bis zum letzten Wurf
+/spiel @Christian @Marc 2 Starker Wurf zum Abschluss
+/spiel @Christian @Marc 2 -- 1. Wurf entscheidet
+```
+
+Beginnt die Beschreibung mit einer Zahl, die wie ein zweiter Punktwert aussieht,
+trennt `--` sie eindeutig vom Ergebnis.
 
 Wenn die Serie durch das letzte gewertete Spiel endet, erhält der Chat eine
 separate Siegerehrung und eine Statistik mit Endstand, gewonnenen Einzelspielen

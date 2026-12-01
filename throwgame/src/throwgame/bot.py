@@ -123,13 +123,14 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.effective_message.reply_text(
         "Besserer Werfer – Befehle:\n"
         "/serie [Name] <Spieler1> <Spieler2> <MaxSpiele> <TT.MM.JJJJ>\n"
-        "/spiel <Spieler1> <Spieler2> <Punkte1> [Punkte2]\n"
+        "/spiel <Spieler1> <Spieler2> <Punkte1> [Punkte2] [Beschreibung]\n"
         "/stand <Spieler1> <Spieler2> oder /stand <Serienname>\n"
         "/history <Spieler1> <Spieler2> oder /history <Serienname>\n"
         "/ungueltig <Spiel-ID>\n"
         "/serien\n\n"
         "Beide Spieler müssen den Bot vorher mit /start registrieren. "
-        "Bei der Kurzform von /spiel erhält Spieler 2 null Punkte."
+        "Bei der Kurzform von /spiel erhält Spieler 2 null Punkte. "
+        "Nach dem Ergebnis kann optional eine Beschreibung folgen."
     )
 
 
@@ -216,15 +217,54 @@ def format_series_completion(series: Series) -> tuple[str, str]:
     return announcement, statistics
 
 
+def parse_game_arguments(args: list[str]) -> tuple[int, int, str]:
+    if not args:
+        raise ValueError(
+            "Syntax: /spiel <Spieler1> <Spieler2> <Punkte1> "
+            "[Punkte2] [Beschreibung]"
+        )
+    try:
+        score_challenger = int(args[0])
+    except ValueError as error:
+        raise ValueError("Die Punkte müssen Zahlen sein.") from error
+
+    score_opponent = 0
+    description_start = 1
+    if len(args) > 1 and args[1] == "--":
+        description_start = 2
+    elif len(args) > 1 and args[1].lstrip("+-").isdigit():
+        score_opponent = int(args[1])
+        description_start = 2
+        if len(args) > 2 and args[2] == "--":
+            description_start = 3
+    description = " ".join(args[description_start:])
+    return score_challenger, score_opponent, description
+
+
+def format_game_history_line(game: Game) -> str:
+    timestamp = datetime.fromisoformat(game.timestamp).astimezone().strftime(
+        "%d.%m.%Y %H:%M"
+    )
+    line = (
+        f"{game.game_id} | {timestamp} | {game.challenger_name} "
+        f"{game.score_challenger}:{game.score_opponent} "
+        f"{game.opponent_name} | {game.status}"
+    )
+    if game.description:
+        line += f" | {game.description}"
+    return line
+
+
 async def add_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if update.effective_message is None or update.effective_chat is None:
         return
     try:
         manager = get_manager(context)
         args, ids, names = resolve_users(manager, update.effective_message)
-        if len(ids) != 2 or len(args) not in (1, 2):
+        if len(ids) != 2 or not args:
             raise ValueError(
-                "Syntax: /spiel <Spieler1> <Spieler2> <Punkte1> [Punkte2]"
+                "Syntax: /spiel <Spieler1> <Spieler2> <Punkte1> "
+                "[Punkte2] [Beschreibung]"
             )
         series = manager.get_series(ids[0], ids[1])
         if (
@@ -236,8 +276,7 @@ async def add_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
                 "Spiele müssen in der Gruppe eingetragen werden, "
                 "in der die Serie angelegt wurde."
             )
-        score_challenger = int(args[0])
-        score_opponent = int(args[1]) if len(args) == 2 else 0
+        score_challenger, score_opponent, description = parse_game_arguments(args)
         series, game, finished = manager.add_game(
             ids[0],
             ids[1],
@@ -245,6 +284,7 @@ async def add_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
             names[1],
             score_challenger,
             score_opponent,
+            description,
         )
     except ValueError as error:
         await update.effective_message.reply_text(f"Fehler: {error}")
@@ -317,14 +357,7 @@ async def show_history(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         return
     lines = [f"Historie Serie „{series.series_name}“:"]
     for game in series.history():
-        timestamp = datetime.fromisoformat(game.timestamp).astimezone().strftime(
-            "%d.%m.%Y %H:%M"
-        )
-        lines.append(
-            f"{game.game_id} | {timestamp} | {game.challenger_name} "
-            f"{game.score_challenger}:{game.score_opponent} "
-            f"{game.opponent_name} | {game.status}"
-        )
+        lines.append(format_game_history_line(game))
     if not series.games:
         lines.append("Noch keine Spiele erfasst.")
     await send_lines(update, lines)

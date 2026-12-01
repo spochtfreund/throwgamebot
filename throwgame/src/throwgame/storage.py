@@ -247,6 +247,7 @@ class SeriesManager:
         player2_name: str,
         score_challenger: int,
         score_opponent: int,
+        description: str = "",
     ) -> tuple[Series, Game, bool]:
         with self._lock:
             if (score_challenger, score_opponent) not in VALID_RESULTS:
@@ -263,6 +264,7 @@ class SeriesManager:
                 opponent_name=player2_name,
                 score_challenger=score_challenger,
                 score_opponent=score_opponent,
+                description=description,
             )
             series.add_game(game)
             if series.status == "FINISHED":

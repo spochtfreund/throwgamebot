@@ -28,6 +28,7 @@ class Game:
     score_challenger: int
     score_opponent: int
     status: str = "VALID"
+    description: str = ""
 
     def is_valid(self) -> bool:
         return self.status == "VALID"

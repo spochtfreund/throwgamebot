@@ -274,26 +274,22 @@ Optional:
 Vollständige Schreibweise:
 
 ```text
-/spiel Herausforderer Gegner Punkte_Herausforderer Punkte_Gegner
+/spiel Herausforderer Gegner Punkte_Herausforderer Punkte_Gegner [Beschreibung]
 ```
 
-Beispiele:
-
-```text
-/spiel @Christian @Marc 1 0
-```
+Nach den Punkten kann optional eine beliebig formulierte kurze Beschreibung
+angegeben werden. Sie kann aus mehreren Wörtern bestehen.
 
 ```text
-/spiel @Christian @Marc 2 0
+/spiel @Christian @Marc 1 0 Spannendes Spiel bis zum letzten Wurf
 ```
 
-```text
-/spiel @Christian @Marc 0 1
-```
-
-```text
-/spiel @Christian @Marc 0 2
-```
+Die Beschreibung wird zusammen mit Ergebnis und Spiel-ID gespeichert und bei
+jeder Ausgabe der Serienhistorie angezeigt. Ohne Beschreibung bleibt das Feld
+leer. Die Kurzschreibweise mit nur einem Punktwert ist ebenfalls möglich; eine
+danach angegebene Beschreibung wird genauso gespeichert.
+Beginnt die Beschreibung mit einer Zahl, die als zweiter Punktwert gelesen
+werden könnte, trennt `--` die Punkte eindeutig von der Beschreibung.
 
 ---
 
@@ -325,6 +321,12 @@ entspricht:
 /spiel @Christian @Marc 2 0
 ```
 
+Auch eine Beschreibung kann direkt an die Kurzschreibweise angehängt werden:
+
+```text
+/spiel @Christian @Marc 2 Starker Wurf zum Abschluss
+```
+
 ---
 
 ## Serienstand anzeigen
@@ -344,6 +346,8 @@ Der Bot zeigt den aktuellen Stand der Serie an.
 ```
 
 Der Bot zeigt die Historie der Serie an.
+Für jedes Spiel werden Ergebnis, Status und – falls angegeben – auch die
+gespeicherte Beschreibung ausgegeben.
 
 ---
 

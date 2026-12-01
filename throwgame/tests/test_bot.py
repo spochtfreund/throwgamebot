@@ -7,7 +7,9 @@ from types import SimpleNamespace
 
 from throwgame.bot import (
     close_expired_series,
+    format_game_history_line,
     format_series_completion,
+    parse_game_arguments,
     post_init,
     resolve_users,
 )
@@ -199,6 +201,41 @@ class DeadlineSemanticsTests(unittest.TestCase):
 
         self.assertFalse(series.is_finished(date(2026, 12, 31)))
         self.assertTrue(series.is_finished(date(2027, 1, 1)))
+
+
+class GameDescriptionTests(unittest.TestCase):
+    def test_game_arguments_allow_description_with_short_or_full_score(self) -> None:
+        self.assertEqual(
+            (2, 0, "Ein spannendes Spiel!"),
+            parse_game_arguments(["2", "Ein", "spannendes", "Spiel!"]),
+        )
+        self.assertEqual(
+            (0, 1, "Entscheidung am letzten Wurf"),
+            parse_game_arguments(["0", "1", "Entscheidung", "am", "letzten", "Wurf"]),
+        )
+        self.assertEqual(
+            (2, 0, "1. Wurf entscheidet"),
+            parse_game_arguments(["2", "--", "1.", "Wurf", "entscheidet"]),
+        )
+        self.assertEqual(
+            (2, 0, "1. Wurf entscheidet"),
+            parse_game_arguments(["2", "0", "--", "1.", "Wurf", "entscheidet"]),
+        )
+
+    def test_history_line_shows_description_only_when_present(self) -> None:
+        game = Game(
+            "G000001",
+            "2026-01-01T10:00:00+00:00",
+            101,
+            202,
+            "@Christian",
+            "@Marc",
+            1,
+            0,
+            description="Treffer im letzten Versuch",
+        )
+
+        self.assertIn(" | Treffer im letzten Versuch", format_game_history_line(game))
 
 
 class MentionParsingTests(unittest.TestCase):

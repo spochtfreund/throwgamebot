@@ -5,7 +5,7 @@ import unittest
 from datetime import date, timedelta
 from pathlib import Path
 
-from throwgame.models import Series, berlin_today
+from throwgame.models import Game, Series, berlin_today
 from throwgame.storage import SeriesManager
 
 
@@ -56,19 +56,47 @@ class SeriesManagerTests(unittest.TestCase):
     def test_game_score_invalidation_and_history_are_persisted(self) -> None:
         self.create_series()
         series, game, finished = self.manager.add_game(
-            101, 202, "@Christian", "@Marc", 0, 2
+            101,
+            202,
+            "@Christian",
+            "@Marc",
+            0,
+            2,
+            "Spannendes Finale",
         )
 
         self.assertFalse(finished)
         self.assertEqual("G000001", game.game_id)
+        self.assertEqual("Spannendes Finale", game.description)
         self.assertEqual(2, series.current_score()[202])
         self.assertEqual(1, series.games_played())
+        loaded = self.manager.get_series(101, 202)
+        self.assertIsNotNone(loaded)
+        self.assertEqual("Spannendes Finale", loaded.history()[0].description)
 
         invalid_series, invalid_game = self.manager.invalidate_game(game.game_id)
         self.assertEqual("INVALID", invalid_game.status)
         self.assertEqual(0, invalid_series.current_score()[202])
         self.assertEqual(0, invalid_series.games_played())
         self.assertEqual(1, len(invalid_series.history()))
+
+    def test_legacy_game_without_description_remains_loadable(self) -> None:
+        game = Game(
+            "G000001",
+            "2026-01-01T10:00:00+00:00",
+            101,
+            202,
+            "@Christian",
+            "@Marc",
+            1,
+            0,
+        )
+        data = game.to_dict()
+        del data["description"]
+
+        loaded = Game.from_dict(data)
+
+        self.assertEqual("", loaded.description)
 
     def test_invalid_game_does_not_count_toward_maximum(self) -> None:
         self.create_series(max_games=2)
