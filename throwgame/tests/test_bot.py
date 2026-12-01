@@ -10,6 +10,7 @@ from throwgame.bot import (
     format_game_history_line,
     format_series_completion,
     parse_game_arguments,
+    parse_series_arguments,
     post_init,
     resolve_users,
 )
@@ -236,6 +237,49 @@ class GameDescriptionTests(unittest.TestCase):
         )
 
         self.assertIn(" | Treffer im letzten Versuch", format_game_history_line(game))
+
+    def test_invalid_game_arguments_include_full_syntax_and_score_order(self) -> None:
+        for args in ([], ["falsch"], ["3", "0"]):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as raised:
+                    parse_game_arguments(args)
+
+                message = str(raised.exception)
+                self.assertIn("Syntax: /spiel", message)
+                self.assertIn("zuerst den Herausforderer", message)
+                self.assertIn("zweite Punktzahl ist optional", message)
+                self.assertIn("Erlaubte Ergebnisse", message)
+
+
+class SeriesArgumentTests(unittest.TestCase):
+    def test_series_arguments_allow_optional_name(self) -> None:
+        self.assertEqual(
+            (None, 5, "2099-12-31"),
+            parse_series_arguments(["5", "31.12.2099"]),
+        )
+        self.assertEqual(
+            ("Winterfinale", 5, "2099-12-31"),
+            parse_series_arguments(["Winterfinale", "5", "31.12.2099"]),
+        )
+
+    def test_invalid_series_arguments_include_full_syntax_and_explanation(self) -> None:
+        for args in (
+            [],
+            ["falsch", "31.12.2099"],
+            ["5", "31-12-2099"],
+            ["Winter Finale", "5", "31.12.2099"],
+            ["0", "31.12.2099"],
+            ["5", "01.01.2000"],
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError) as raised:
+                    parse_series_arguments(args)
+
+                message = str(raised.exception)
+                self.assertIn("Syntax: /serie", message)
+                self.assertIn("Spieler1 und danach Spieler2", message)
+                self.assertIn("Serienname ist optional", message)
+                self.assertIn("TT.MM.JJJJ", message)
 
 
 class MentionParsingTests(unittest.TestCase):

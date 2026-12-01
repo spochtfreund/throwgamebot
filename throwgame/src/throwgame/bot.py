@@ -8,13 +8,82 @@ from telegram import BotCommand, Message, MessageEntity, Update
 from telegram.error import TelegramError
 from telegram.ext import Application, ApplicationBuilder, CommandHandler, ContextTypes
 
-from throwgame.models import BERLIN_TIMEZONE, Series
+from throwgame.models import BERLIN_TIMEZONE, Series, berlin_today
 from throwgame.settings import load_settings
-from throwgame.storage import SeriesManager
+from throwgame.storage import VALID_RESULTS, SeriesManager
 
 
 LOGGER = logging.getLogger(__name__)
 MAX_MESSAGE_LENGTH = 3900
+GAME_SYNTAX = (
+    "Syntax: /spiel <Herausforderer> <Gegner> "
+    "<Punkte_Herausforderer> [Punkte_Gegner] [Beschreibung]\n"
+    "Nenne zuerst den Herausforderer und danach den Gegner. Die erste "
+    "Punktzahl gehört zum Herausforderer, die zweite zum Gegner.\n"
+    "Die zweite Punktzahl ist optional, wenn der Gegner 0 Punkte hat; "
+    "weglassen entspricht dann 0. Erlaubte Ergebnisse: 1:0, 0:1, 2:0 oder 0:2.\n"
+    "Eine optionale Beschreibung kann nach dem Ergebnis folgen. Beginnt sie "
+    "mit einer Zahl, setze davor --.\n"
+    "Beispiele:\n"
+    "/spiel @Christian @Marc 2\n"
+    "/spiel @Christian @Marc 0 1\n"
+    "/spiel @Christian @Marc 2 0 Spannendes Spiel"
+)
+SERIES_SYNTAX = (
+    "Syntax: /serie [Serienname] <Spieler1> <Spieler2> "
+    "<MaxSpiele> <TT.MM.JJJJ>\n"
+    "Wähle zuerst Spieler1 und danach Spieler2 über die Telegram-"
+    "Vorschlagsliste aus. Der Serienname ist optional und steht vor den "
+    "Spieler-Erwähnungen.\n"
+    "<MaxSpiele> ist die maximale Anzahl gewerteter Spiele und muss größer "
+    "als 0 sein. Das Enddatum muss im Format TT.MM.JJJJ angegeben werden und "
+    "darf nicht in der Vergangenheit liegen.\n"
+    "Beispiele:\n"
+    "/serie @Christian @Marc 5 31.12.2026\n"
+    "/serie Winterfinale @Christian @Marc 5 31.12.2026"
+)
+
+
+def game_argument_error(message: str) -> ValueError:
+    return ValueError(f"{message}\n\n{GAME_SYNTAX}")
+
+
+def series_argument_error(message: str) -> ValueError:
+    return ValueError(f"{message}\n\n{SERIES_SYNTAX}")
+
+
+def parse_series_arguments(args: list[str]) -> tuple[str | None, int, str]:
+    if len(args) not in (2, 3):
+        raise series_argument_error(
+            "Es fehlen Angaben oder die Anzahl der Parameter stimmt nicht."
+        )
+
+    name_offset = 1 if len(args) == 3 else 0
+    series_name = args[0] if name_offset else None
+    if series_name and any(character.isspace() for character in series_name):
+        raise series_argument_error("Der Serienname darf keine Leerzeichen enthalten.")
+    try:
+        max_games = int(args[name_offset])
+    except ValueError as error:
+        raise series_argument_error(
+            "Die maximale Anzahl der Spiele muss eine Zahl sein."
+        ) from error
+    if max_games <= 0:
+        raise series_argument_error(
+            "Die maximale Anzahl der Spiele muss größer als 0 sein."
+        )
+
+    try:
+        end_date = datetime.strptime(
+            args[name_offset + 1], "%d.%m.%Y"
+        ).date()
+    except ValueError as error:
+        raise series_argument_error(
+            "Das Enddatum muss im Format TT.MM.JJJJ angegeben werden."
+        ) from error
+    if end_date < berlin_today():
+        raise series_argument_error("Das Enddatum darf nicht in der Vergangenheit liegen.")
+    return series_name, max_games, end_date.isoformat()
 
 
 async def send_lines(update: Update, lines: list[str]) -> None:
@@ -128,6 +197,9 @@ async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         "/history <Spieler1> <Spieler2> oder /history <Serienname>\n"
         "/ungueltig <Spiel-ID>\n"
         "/serien\n\n"
+        "Bei /serie ist der Serienname optional und steht vor den beiden "
+        "Spieler-Erwähnungen. Danach folgen maximale Spielanzahl und Enddatum "
+        "(TT.MM.JJJJ).\n"
         "Beide Spieler müssen den Bot vorher mit /start registrieren. "
         "Bei der Kurzform von /spiel erhält Spieler 2 null Punkte. "
         "Nach dem Ergebnis kann optional eine Beschreibung folgen."
@@ -145,18 +217,13 @@ async def create_series(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
 
     try:
         manager = get_manager(context)
-        args, ids, names = resolve_users(manager, update.effective_message)
-        if len(ids) != 2 or len(args) not in (2, 3):
-            raise ValueError(
-                "Syntax: /serie [Name] <Spieler1> <Spieler2> "
-                "<MaxSpiele> <TT.MM.JJJJ>"
-            )
-        name_offset = 1 if len(args) == 3 else 0
-        series_name = args[0] if name_offset else None
-        max_games = int(args[name_offset])
-        end_date = datetime.strptime(
-            args[name_offset + 1], "%d.%m.%Y"
-        ).date().isoformat()
+        try:
+            args, ids, names = resolve_users(manager, update.effective_message)
+        except ValueError as error:
+            raise series_argument_error(str(error)) from error
+        if len(ids) != 2:
+            raise series_argument_error("Es müssen genau zwei Spieler angegeben werden.")
+        series_name, max_games, end_date = parse_series_arguments(args)
         series = manager.create_series(
             series_name,
             ids[0],
@@ -219,14 +286,13 @@ def format_series_completion(series: Series) -> tuple[str, str]:
 
 def parse_game_arguments(args: list[str]) -> tuple[int, int, str]:
     if not args:
-        raise ValueError(
-            "Syntax: /spiel <Spieler1> <Spieler2> <Punkte1> "
-            "[Punkte2] [Beschreibung]"
-        )
+        raise game_argument_error("Die Spielpunkte fehlen.")
     try:
         score_challenger = int(args[0])
     except ValueError as error:
-        raise ValueError("Die Punkte müssen Zahlen sein.") from error
+        raise game_argument_error(
+            "Die Punktzahl des Herausforderers muss eine Zahl sein."
+        ) from error
 
     score_opponent = 0
     description_start = 1
@@ -237,6 +303,8 @@ def parse_game_arguments(args: list[str]) -> tuple[int, int, str]:
         description_start = 2
         if len(args) > 2 and args[2] == "--":
             description_start = 3
+    if (score_challenger, score_opponent) not in VALID_RESULTS:
+        raise game_argument_error("Das angegebene Spielergebnis ist nicht zulässig.")
     description = " ".join(args[description_start:])
     return score_challenger, score_opponent, description
 
@@ -260,11 +328,13 @@ async def add_game(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     try:
         manager = get_manager(context)
-        args, ids, names = resolve_users(manager, update.effective_message)
+        try:
+            args, ids, names = resolve_users(manager, update.effective_message)
+        except ValueError as error:
+            raise game_argument_error(str(error)) from error
         if len(ids) != 2 or not args:
-            raise ValueError(
-                "Syntax: /spiel <Spieler1> <Spieler2> <Punkte1> "
-                "[Punkte2] [Beschreibung]"
+            raise game_argument_error(
+                "Es müssen zwei Spieler und mindestens eine Punktzahl angegeben werden."
             )
         series = manager.get_series(ids[0], ids[1])
         if (
